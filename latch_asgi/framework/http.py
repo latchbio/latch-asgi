@@ -94,7 +94,10 @@ async def receive_data(receive: HTTPReceiveCallable) -> bytes:
 
 @trace_function(tracer)
 async def receive_json(receive: HTTPReceiveCallable) -> Any:
-    return orjson.loads(await receive_data(receive))
+    try:
+        return orjson.loads(await receive_data(receive))
+    except orjson.JSONDecodeError as e:
+        raise HTTPBadRequest("Request body must be valid JSON") from e
 
 
 async def receive_class_ext(
