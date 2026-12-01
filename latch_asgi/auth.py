@@ -145,7 +145,11 @@ def get_signer_sub(auth_header: str) -> Authorization:
             is_self_signed = True
 
     with app_tracer.start_as_current_span("decode jwt"):
-        audience = config.audience if not is_self_signed else None
+        audience = (
+            [a.strip() for a in config.audience.split(",") if a.strip()]
+            if not is_self_signed
+            else None
+        )
         try:
             jwt_data: dict[str, str] = jwt.decode(
                 oauth_token,
