@@ -62,6 +62,8 @@ class Authorization:
     session_token: str | None = None
     sdk_token: str | None = None
     cross_server_token: str | None = None
+    # the OAuth token was issued for `auth_agent_audience`: an agent, not a person
+    agent_auth: bool = False
 
     def unauthorized_if_none(self: Self) -> None:
         if self.oauth_sub is not None:
@@ -145,7 +147,11 @@ def get_signer_sub(auth_header: str) -> Authorization:
             is_self_signed = True
 
     with app_tracer.start_as_current_span("decode jwt"):
-        audience = config.audience if not is_self_signed else None
+        audience: str | list[str] | None = (
+            config.audience if not is_self_signed else None
+        )
+        if audience is not None and config.agent_audience != "":
+            audience = [config.audience, config.agent_audience]
         try:
             jwt_data: dict[str, str] = jwt.decode(
                 oauth_token,
@@ -172,4 +178,13 @@ def get_signer_sub(auth_header: str) -> Authorization:
                 error="invalid_token",
             )
 
-    return Authorization(oauth_sub=jwt_data["sub"])
+    token_audiences = jwt_data.get("aud") or []
+    if isinstance(token_audiences, str):
+        token_audiences = [token_audiences]
+    agent_auth = (
+        not is_self_signed
+        and config.agent_audience != ""
+        and config.agent_audience in token_audiences
+    )
+
+    return Authorization(oauth_sub=jwt_data["sub"], agent_auth=agent_auth)
